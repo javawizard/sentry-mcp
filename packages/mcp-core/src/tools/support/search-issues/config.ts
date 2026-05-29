@@ -73,6 +73,15 @@ SORTING RULES:
 - If the user asks for most frequent/noisy issues, set sort to freq.
 - Never put sort syntax inside query.
 
+TIME WINDOW (statsPeriod):
+The caller passes a statsPeriod (default "24h"). Issues last seen outside that window are excluded from results regardless of the query.
+- Return null in statsPeriod to keep the caller's value.
+- Widen statsPeriod only when the request implies older data than the caller's window allows:
+  - issue.category:feedback -> default to "30d" (User Feedback Widget submissions are often several days old)
+  - Explicit lastSeen:-Nd or firstSeen:-Nd -> statsPeriod must be at least that span
+  - "last week", "past month", and similar -> match the implied span
+- Prefer the caller's explicit statsPeriod. Only widen, never narrow.
+
 ME REFERENCES:
 - Natural-language "assigned to me" or "my issues": call whoami and use assigned_or_suggested:<email>.
 - Explicit assigned:me or assigned_or_suggested:me: do not call whoami; preserve the token exactly.
@@ -80,7 +89,7 @@ ME REFERENCES:
 COMMON TRANSLATIONS:
 - unresolved issues -> query "is:unresolved", sort "date"
 - critical/important issues -> query "is:unresolved", sort "freq" or "user"
-- user feedback -> query "issue.category:feedback", sort "date"
+- user feedback -> query "issue.category:feedback", sort "date", statsPeriod "30d"
 - easy to fix or quick wins -> query "is:unresolved issue.seer_actionability:[high,super_high]", sort "date"
 
 TOOL RESPONSE HANDLING:

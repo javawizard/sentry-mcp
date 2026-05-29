@@ -14,6 +14,12 @@ export const searchIssuesAgentOutputSchema = z.object({
     .enum(["date", "freq", "new", "user"])
     .nullable()
     .describe("How to sort the results"),
+  statsPeriod: z
+    .string()
+    .nullable()
+    .describe(
+      "Time window override (e.g. '24h', '7d', '30d', '90d'). Null keeps the caller's value or the default.",
+    ),
   explanation: z
     .string()
     .default("")

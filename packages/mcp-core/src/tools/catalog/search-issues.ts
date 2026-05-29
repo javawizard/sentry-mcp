@@ -15,6 +15,7 @@ import {
 function buildIssueSearchRepairPrompt(params: {
   query: string;
   sort: "date" | "freq" | "new" | "user";
+  statsPeriod: string;
 }): string {
   return [
     "Fix this Sentry issue search request.",
@@ -24,10 +25,15 @@ function buildIssueSearchRepairPrompt(params: {
     "Do not remove, replace, broaden, simplify, or canonicalize valid explicit filters.",
     "Only translate natural-language words around explicit filters, add missing filters that are clearly requested, or correct syntax that would fail.",
     "Sort may be corrected when the requested sort conflicts with the user's intent, but sort must stay out of the query string.",
+    "If the caller's statsPeriod is too narrow for the request (for example feedback or older issues), return a wider statsPeriod; otherwise return null to keep the caller's value.",
     "",
     `User query: ${params.query}`,
     "Current parameters:",
-    JSON.stringify({ sort: params.sort }, null, 2),
+    JSON.stringify(
+      { sort: params.sort, statsPeriod: params.statsPeriod },
+      null,
+      2,
+    ),
   ].join("\n");
 }
 
@@ -52,6 +58,8 @@ export default defineTool({
     "- issue.priority:high",
     "- environment:production",
     "- userCount:>100",
+    "",
+    "Time window defaults to 24h (last seen). If expected issues are missing — especially issue.category:feedback, since User Feedback Widget submissions can be days old — widen via statsPeriod (e.g. '7d', '30d', '90d').",
     "",
     "DO NOT USE FOR COUNTS/AGGREGATIONS → use search_events",
     "DO NOT USE FOR individual events with timestamps → use search_events",
@@ -97,6 +105,12 @@ export default defineTool({
       .max(100)
       .default(10)
       .describe("Maximum number of issues to return (1-100)"),
+    statsPeriod: z
+      .string()
+      .default("24h")
+      .describe(
+        "Time window for listing issues by last-seen (e.g. '24h', '7d', '30d', '90d'). Defaults to 24h; anything outside this window is excluded, including User Feedback Widget submissions older than a day.",
+      ),
     includeExplanation: z
       .boolean()
       .default(false)
@@ -124,6 +138,7 @@ export default defineTool({
 
     let query: string;
     let sort: "date" | "freq" | "new" | "user";
+    let statsPeriod: string;
     let explanation: string | undefined;
 
     if (hasAgentProvider()) {
@@ -145,6 +160,7 @@ export default defineTool({
         query: buildIssueSearchRepairPrompt({
           query: params.query,
           sort: params.sort,
+          statsPeriod: params.statsPeriod,
         }),
         organizationSlug: params.organizationSlug,
         apiService,
@@ -154,11 +170,13 @@ export default defineTool({
       const translatedQuery = agentResult.result;
       query = translatedQuery.query ?? params.query;
       sort = translatedQuery.sort || params.sort;
+      statsPeriod = translatedQuery.statsPeriod ?? params.statsPeriod;
       explanation = translatedQuery.explanation;
     } else {
       // Direct mode: use Sentry query syntax params as-is
       query = params.query;
       sort = params.sort;
+      statsPeriod = params.statsPeriod;
     }
 
     const issues = await apiService.listIssues({
@@ -167,6 +185,7 @@ export default defineTool({
       query,
       sortBy: sort,
       limit: params.limit,
+      statsPeriod,
     });
 
     getActiveSpan()?.setAttribute(
@@ -185,6 +204,7 @@ export default defineTool({
       output += `Input query: "${params.query}"\n`;
       output += `Sentry query: \`${query}\``;
       output += `\nSort: ${sort}`;
+      output += `\nstatsPeriod: ${statsPeriod}`;
       output += `\n\n`;
 
       if (explanation) {

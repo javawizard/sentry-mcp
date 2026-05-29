@@ -2690,6 +2690,7 @@ export class SentryApiService {
    * @param params.projectSlug Project identifier (optional, scopes to specific project)
    * @param params.query Sentry search query (e.g., "is:unresolved browser:chrome")
    * @param params.sortBy Sort order ("user", "freq", "date", "new")
+   * @param params.statsPeriod Relative time window for last-seen filtering (e.g., "24h", "7d", "30d"). Defaults to "24h"; issues last seen outside this window are excluded.
    * @param opts Request options
    * @returns Array of issues with metadata and statistics
    *
@@ -2718,12 +2719,14 @@ export class SentryApiService {
       query,
       sortBy,
       limit = 10,
+      statsPeriod = "24h",
     }: {
       organizationSlug: string;
       projectSlug?: string;
       query?: string | null;
       sortBy?: "user" | "freq" | "date" | "new";
       limit?: number;
+      statsPeriod?: string;
     },
     opts?: RequestOptions,
   ): Promise<IssueList> {
@@ -2735,7 +2738,7 @@ export class SentryApiService {
     const queryParams = new URLSearchParams();
     queryParams.set("limit", String(limit));
     if (sortBy) queryParams.set("sort", sortBy);
-    queryParams.set("statsPeriod", "24h");
+    queryParams.set("statsPeriod", statsPeriod);
     queryParams.set("query", sentryQuery.join(" "));
 
     queryParams.append("collapse", "unhandled");

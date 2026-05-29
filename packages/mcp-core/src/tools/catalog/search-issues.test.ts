@@ -40,12 +40,14 @@ describe("search_issues", () => {
     query = "",
     sort: "date" | "freq" | "new" | "user" | null = "date",
     errorMessage?: string,
+    statsPeriod: string | null = null,
   ) => {
     const output = errorMessage
       ? { error: errorMessage }
       : {
           query,
           sort,
+          statsPeriod,
           explanation: "Test query translation",
         };
 
@@ -108,6 +110,7 @@ describe("search_issues", () => {
         projectSlugOrId: null,
         regionUrl: null,
         limit: 10,
+        statsPeriod: "24h",
         includeExplanation: false,
       },
       mockContext,
@@ -185,6 +188,7 @@ describe("search_issues", () => {
         projectSlugOrId: null,
         regionUrl: null,
         limit: 10,
+        statsPeriod: "24h",
         includeExplanation: false,
       },
       mockContext,
@@ -234,6 +238,7 @@ describe("search_issues", () => {
         projectSlugOrId: null,
         regionUrl: null,
         limit: 10,
+        statsPeriod: "24h",
         includeExplanation: false,
       },
       {
@@ -304,6 +309,7 @@ describe("search_issues", () => {
         projectSlugOrId: null,
         regionUrl: null,
         limit: 10,
+        statsPeriod: "24h",
         includeExplanation: false,
       },
       mockContext,
@@ -338,6 +344,7 @@ describe("search_issues", () => {
         projectSlugOrId: "my-project",
         regionUrl: null,
         limit: 10,
+        statsPeriod: "24h",
         includeExplanation: false,
       },
       mockContext,
@@ -363,6 +370,7 @@ describe("search_issues", () => {
         projectSlugOrId: "123456",
         regionUrl: null,
         limit: 10,
+        statsPeriod: "24h",
         includeExplanation: false,
       },
       mockContext,
@@ -389,6 +397,7 @@ describe("search_issues", () => {
         projectSlugOrId: null,
         regionUrl: null,
         limit: 10,
+        statsPeriod: "24h",
         includeExplanation: false,
       },
       mockContext,
@@ -415,6 +424,7 @@ describe("search_issues", () => {
         projectSlugOrId: null,
         regionUrl: null,
         limit: 10,
+        statsPeriod: "24h",
         includeExplanation: false,
       },
       mockContext,
@@ -441,6 +451,7 @@ describe("search_issues", () => {
         projectSlugOrId: null,
         regionUrl: null,
         limit: 25,
+        statsPeriod: "24h",
         includeExplanation: false,
       },
       mockContext,
@@ -464,6 +475,7 @@ describe("search_issues", () => {
         projectSlugOrId: null,
         regionUrl: null,
         limit: 10,
+        statsPeriod: "24h",
         includeExplanation: true,
       },
       mockContext,
@@ -490,6 +502,7 @@ describe("search_issues", () => {
         projectSlugOrId: null,
         regionUrl: null,
         limit: 10,
+        statsPeriod: "24h",
         includeExplanation: false,
       },
       mockContext,
@@ -520,6 +533,7 @@ describe("search_issues", () => {
         projectSlugOrId: null,
         regionUrl: null,
         limit: 10,
+        statsPeriod: "24h",
         includeExplanation: false,
       },
       mockContext,
@@ -554,6 +568,7 @@ describe("search_issues", () => {
           projectSlugOrId: null,
           regionUrl: null,
           limit: 10,
+          statsPeriod: "24h",
           includeExplanation: false,
         },
         mockContext,
@@ -597,6 +612,7 @@ describe("search_issues", () => {
         projectSlugOrId: null,
         regionUrl: null,
         limit: 10,
+        statsPeriod: "24h",
         includeExplanation: false,
       },
       mockContext,
@@ -618,6 +634,7 @@ describe("search_issues", () => {
           projectSlugOrId: "invalid@slug",
           regionUrl: null,
           limit: 10,
+          statsPeriod: "24h",
           includeExplanation: false,
         },
         mockContext,
@@ -646,10 +663,71 @@ describe("search_issues", () => {
           projectSlugOrId: null,
           regionUrl: null,
           limit: 10,
+          statsPeriod: "24h",
           includeExplanation: false,
         },
         mockContext,
       ),
     ).rejects.toThrow();
+  });
+
+  it("should forward an agent-widened statsPeriod to the issues API", async () => {
+    // Caller passes the 24h default; the agent widens the window for feedback,
+    // which would otherwise be silently excluded once it is older than a day.
+    mockGenerateText.mockResolvedValue(
+      mockAIResponse("issue.category:feedback", "date", undefined, "30d"),
+    );
+
+    mswServer.use(
+      http.get("*/api/0/organizations/*/issues/", ({ request }) => {
+        const url = new URL(request.url);
+        expect(url.searchParams.get("query")).toBe("issue.category:feedback");
+        expect(url.searchParams.get("statsPeriod")).toBe("30d");
+        return HttpResponse.json([]);
+      }),
+    );
+
+    await searchIssues.handler(
+      {
+        organizationSlug: "test-org",
+        query: "user feedback",
+        sort: "date",
+        projectSlugOrId: null,
+        regionUrl: null,
+        limit: 10,
+        statsPeriod: "24h",
+        includeExplanation: false,
+      },
+      mockContext,
+    );
+  });
+
+  it("should forward an explicit statsPeriod in direct mode (no agent)", async () => {
+    process.env.OPENAI_API_KEY = "";
+    process.env.ANTHROPIC_API_KEY = "";
+
+    mswServer.use(
+      http.get("*/api/0/organizations/*/issues/", ({ request }) => {
+        const url = new URL(request.url);
+        expect(url.searchParams.get("statsPeriod")).toBe("7d");
+        return HttpResponse.json([]);
+      }),
+    );
+
+    await searchIssues.handler(
+      {
+        organizationSlug: "test-org",
+        query: "issue.category:feedback",
+        sort: "date",
+        projectSlugOrId: null,
+        regionUrl: null,
+        limit: 10,
+        statsPeriod: "7d",
+        includeExplanation: false,
+      },
+      mockContext,
+    );
+
+    expect(mockGenerateText).not.toHaveBeenCalled();
   });
 });
